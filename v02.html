@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Zero v0.2</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#e8edf5;background:#10151f}
+*{box-sizing:border-box}
+body{margin:0;padding:18px;max-width:900px;margin:auto}
+h1,h2,h3{color:#fff}
+header{padding:18px 0;border-bottom:1px solid #344052;margin-bottom:20px}
+small,.muted{color:#aab6c8}
+.card{background:#1b2432;border:1px solid #354256;border-radius:12px;padding:16px;margin:14px 0}
+input,textarea,select,button{font:inherit;width:100%;padding:11px;margin:6px 0;border-radius:8px}
+input,textarea,select{background:#101824;color:#fff;border:1px solid #46556c}
+textarea{min-height:75px}
+button{background:#3478d4;color:white;border:0;font-weight:600;cursor:pointer}
+button.secondary{background:#354256}
+button.danger{background:#963d45}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1;min-width:130px}
+.item{border-top:1px solid #354256;padding:12px 0}
+.tag{display:inline-block;padding:4px 8px;border-radius:6px;background:#354256;font-size:12px;margin:3px}
+.good{color:#70dda0}.bad{color:#ff8b8b}
+label{display:block;margin-top:8px;color:#cbd5e1}
+</style>
+</head>
+<body>
+<header>
+  <h1>JARVIS ZERO <span class="tag">v0.2</span></h1>
+  <p class="muted">Planner + Verifier · Prototipo local</p>
+  <p class="muted">Los resultados se calculan a partir de las evidencias registradas.</p>
+</header>
+
+<section class="card">
+  <h2>1. Crear proyecto</h2>
+  <label>Nombre del proyecto</label>
+  <input id="projectName" placeholder="Ej. Mi primer proyecto">
+  <label>Objetivo principal</label>
+  <textarea id="projectObjective" placeholder="¿Qué queremos conseguir?"></textarea>
+  <button onclick="addProject()">Crear proyecto</button>
+</section>
+
+<section class="card">
+  <h2>2. Seleccionar proyecto</h2>
+  <select id="projectSelect" onchange="render()">
+    <option value="">Selecciona un proyecto</option>
+  </select>
+  <div id="projectInfo"></div>
+</section>
+
+<section id="workspace" hidden>
+  <section class="card">
+    <h2>3. Criterios de aceptación</h2>
+    <p class="muted">Define cómo sabremos que el proyecto funciona. Marca los criterios obligatorios.</p>
+    <input id="criterionText" placeholder="Ej. La página debe abrir correctamente">
+    <label><input type="checkbox" id="criterionMandatory" checked style="width:auto"> Criterio obligatorio</label>
+    <button onclick="addCriterion()">Añadir criterio</button>
+    <div id="criteriaList"></div>
+  </section>
+
+  <section class="card">
+    <h2>4. Tareas</h2>
+    <input id="taskText" placeholder="Ej. Crear la página principal">
+    <button onclick="addTask()">Añadir tarea</button>
+    <div id="tasksList"></div>
+  </section>
+
+  <section class="card">
+    <h2>5. Registrar evidencia</h2>
+    <p class="muted">Asocia cada comprobación a un criterio. Registra lo que realmente observaste.</p>
+    <label>Criterio comprobado</label>
+    <select id="evidenceCriterion"></select>
+    <label>Descripción de la comprobación</label>
+    <textarea id="evidenceDescription" placeholder="¿Qué hiciste para comprobarlo?"></textarea>
+    <label>Resultado observado</label>
+    <textarea id="evidenceResult" placeholder="¿Qué ocurrió realmente?"></textarea>
+    <label>Resultado de la prueba</label>
+    <select id="evidenceStatus">
+      <option value="PASSED">PASSED — La prueba pasó</option>
+      <option value="FAILED">FAILED — La prueba falló</option>
+      <option value="UNVERIFIED">UNVERIFIED — No se pudo comprobar</option>
+    </select>
+    <button onclick="addEvidence()">Guardar evidencia</button>
+    <div id="evidenceList"></div>
+  </section>
+
+  <section class="card">
+    <h2>6. Informe de verificación</h2>
+    <div id="report"></div>
+  </section>
+</section>
+
+<section class="card">
+  <h2>7. Copias de seguridad</h2>
+  <button class="secondary" onclick="exportData()">Exportar datos JSON</button>
+  <label>Importar una copia JSON</label>
+  <input type="file" id="importFile" accept=".json,application/json">
+  <button class="secondary" onclick="importData()">Importar datos</button>
+  <p class="muted">Los datos se guardan en este navegador. Exporta copias periódicamente.</p>
+</section>
+
+<footer class="muted">
+  <p>Jarvis Zero v0.2 · Sin API de pago · Sin ejecución autónoma de pruebas.</p>
+</footer>
+
+<script>
+const STORAGE_KEY = "jarvis_zero_v02_data";
+
+let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"projects":[]}");
+
+function save(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function esc(value){
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function currentProject(){
+  return data.projects.find(p => p.id === document.getElementById("projectSelect").value);
+}
+
+function addProject(){
+  const name = document.getElementById("projectName").value.trim();
+  const objective = document.getElementById("projectObjective").value.trim();
+  if(!name || !objective){alert("Escribe el nombre y el objetivo.");return;}
+
+  const project = {
+    id: crypto.randomUUID(),
+    name,
+    objective,
+    criteria:[],
+    tasks:[],
+    evidence:[],
+    createdAt:new Date().toISOString()
+  };
+
+  data.projects.push(project);
+  save();
+  document.getElementById("projectName").value="";
+  document.getElementById("projectObjective").value="";
+  render();
+  document.getElementById("projectSelect").value=project.id;
+  render();
+}
+
+function addCriterion(){
+  const p=currentProject();
+  const text=document.getElementById("criterionText").value.trim();
+  if(!p || !text){alert("Selecciona un proyecto y escribe un criterio.");return;}
+
+  p.criteria.push({
+    id:crypto.randomUUID(),
+    text,
+    mandatory:document.getElementById("criterionMandatory").checked
+  });
+  document.getElementById("criterionText").value="";
+  save();render();
+}
+
+function addTask(){
+  const p=currentProject();
+  const text=document.getElementById("taskText").value.trim();
+  if(!p || !text){alert("Selecciona un proyecto y escribe una tarea.");return;}
+
+  p.tasks.push({id:crypto.randomUUID(),text,done:false});
+  document.getElementById("taskText").value="";
+  save();render();
+}
+
+function toggleTask(id){
+  const p=currentProject();
+  const task=p.tasks.find(t=>t.id===id);
+  if(task)task.done=!task.done;
+  save();render();
+}
+
+function addEvidence(){
+  const p=currentProject();
+  const criterionId=document.getElementById("evidenceCriterion").value;
+  const description=document.getElementById("evidenceDescription").value.trim();
+  const result=document.getElementById("evidenceResult").value.trim();
+
+  if(!p || !criterionId || !description || !result){
+    alert("Completa el criterio, la comprobación y el resultado observado.");
+    return;
+  }
+
+  p.evidence.push({
+    id:crypto.randomUUID(),
+    criterionId,
+    description,
+    result,
+    status:document.getElementById("evidenceStatus").value,
+    timestamp:new Date().toISOString(),
+    source:"Registro manual del usuario"
+  });
+
+  document.getElementById("evidenceDescription").value="";
+  document.getElementById("evidenceResult").value="";
+  save();render();
+}
+
+function criterionResult(p,c){
+  const records=p.evidence
+    .filter(e=>e.criterionId===c.id)
+    .sort((a,b)=>b.timestamp.localeCompare(a.timestamp));
+  return records.length ? records[0].status : "UNVERIFIED";
+}
+
+function projectStatus(p){
+  const required=p.criteria.filter(c=>c.mandatory);
+  if(required.length===0)return "UNVERIFIED";
+
+  const results=required.map(c=>criterionResult(p,c));
+  if(results.includes("FAILED"))return "FAILED";
+
+  const passed=results.filter(r=>r==="PASSED").length;
+  if(passed===required.length)return "VERIFIED";
+  if(passed>0)return "PARTIAL";
+  return "UNVERIFIED";
+}
+
+function render(){
+  const select=document.getElementById("projectSelect");
+  const previous=select.value;
+
+  select.innerHTML='<option value="">Selecciona un proyecto</option>'+
+    data.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+
+  if(data.projects.some(p=>p.id===previous))select.value=previous;
+
+  const p=currentProject();
+  document.getElementById("workspace").hidden=!p;
+  document.getElementById("projectInfo").innerHTML=p
+    ? `<h3>${esc(p.name)}</h3><p>${esc(p.objective)}</p>`
+    : `<p class="muted">Crea un proyecto o selecciona uno existente.</p>`;
+
+  if(!p)return;
+
+  document.getElementById("criteriaList").innerHTML=p.criteria.length
+    ? p.criteria.map(c=>`
+      <div class="item">
+        <strong>${esc(c.text)}</strong>
+        <span class="tag">${c.mandatory?"OBLIGATORIO":"OPCIONAL"}</span>
+        <span class="tag">${criterionResult(p,c)}</span>
+      </div>`).join("")
+    : '<p class="muted">Todavía no hay criterios.</p>';
+
+  document.getElementById("tasksList").innerHTML=p.tasks.length
+    ? p.tasks.map(t=>`
+      <div class="item">
+        <label>
+          <input type="checkbox" style="width:auto" ${t.done?"checked":""}
+          onchange="toggleTask('${t.id}')">
+          ${esc(t.text)}
+        </label>
+        <span class="tag">${t.done?"COMPLETADA":"PENDIENTE"}</span>
+      </div>`).join("")
+    : '<p class="muted">Todavía no hay tareas.</p>';
+
+  const criterionSelect=document.getElementById("evidenceCriterion");
+  criterionSelect.innerHTML=p.criteria.length
+    ? p.criteria.map(c=>`<option value="${esc(c.id)}">${esc(c.text)}</option>`).join("")
+    : '<option value="">Primero crea un criterio</option>';
+
+  document.getElementById("evidenceList").innerHTML=p.evidence.length
+    ? p.evidence.slice().reverse().map(e=>{
+      const c=p.criteria.find(x=>x.id===e.criterionId);
+      return `<div class="item">
+        <strong>${esc(c?c.text:"Criterio no encontrado")}</strong>
+        <span class="tag">${esc(e.status)}</span>
+        <p>${esc(e.description)}</p>
+        <p><strong>Resultado observado:</strong> ${esc(e.result)}</p>
+        <small>${new Date(e.timestamp).toLocaleString()} · ${esc(e.source)}</small>
+      </div>`;
+    }).join("")
+    : '<p class="muted">Todavía no hay evidencias.</p>';
+
+  const status=projectStatus(p);
+  const required=p.criteria.filter(c=>c.mandatory);
+  const passed=required.filter(c=>criterionResult(p,c)==="PASSED").length;
+  const failed=required.filter(c=>criterionResult(p,c)==="FAILED").length;
+
+  document.getElementById("report").innerHTML=`
+    <h3>${esc(status)}</h3>
+    <p>Criterios obligatorios superados: ${passed} de ${required.length}</p>
+    <p>Criterios obligatorios fallidos: ${failed}</p>
+    <p>Tareas completadas: ${p.tasks.filter(t=>t.done).length} de ${p.tasks.length}</p>
+    <p class="muted">El estado se calcula usando la evidencia más reciente de cada criterio obligatorio.</p>
+    <p class="muted">Las evidencias de esta versión son registros manuales; no certifican una ejecución independiente.</p>`;
+}
+
+function exportData(){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="jarvis-zero-v02-backup.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(){
+  const file=document.getElementById("importFile").files[0];
+  if(!file){alert("Selecciona un archivo JSON.");return;}
+
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const imported=JSON.parse(reader.result);
+      if(!imported || !Array.isArray(imported.projects)){
+        throw new Error("Formato no válido");
+      }
+      if(!confirm("La importación reemplazará los datos actuales de v0.2. ¿Continuar?"))return;
+      data=imported;
+      save();render();
+      alert("Datos importados.");
+    }catch(e){
+      alert("No se pudo importar: archivo no válido.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+render();
+</script>
+</body>
+</html>
