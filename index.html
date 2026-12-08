@@ -1,0 +1,308 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Jarvis Zero</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#edf2fa;background:#101827}
+*{box-sizing:border-box}
+body{margin:0;padding:22px;max-width:1000px;margin:auto}
+header{padding:20px 0}
+h1{font-size:32px;margin:0}
+.sub{color:#aab8cc}
+.panel{background:#1d293b;border:1px solid #34435b;
+border-radius:14px;padding:18px;margin:16px 0}
+input,textarea,select,button{font:inherit;padding:12px;
+border-radius:9px;border:1px solid #52627a;max-width:100%}
+input,textarea,select{background:#111d2d;color:white;width:100%}
+button{background:#3478ed;color:white;border:0;cursor:pointer}
+button.secondary{background:#34435b}
+button.danger{background:#a63838}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+nav button{background:#34435b}
+nav button.active{background:#3478ed}
+.hidden{display:none}
+.item{padding:12px 0;border-bottom:1px solid #34435b}
+small,.muted{color:#aab8cc}
+.tag{font-size:12px;background:#34435b;padding:4px 8px;
+border-radius:20px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:#111d2d;padding:15px;border-radius:10px}
+.stat strong{display:block;font-size:25px}
+@media(max-width:600px){.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="tag">ZERO COST · VERSIÓN 0.1</div>
+  <h1>JARVIS</h1>
+  <p class="sub">Tu plataforma personal de proyectos verificables</p>
+</header>
+
+<nav>
+  <button class="active" data-tab="home">Inicio</button>
+  <button data-tab="projects">Proyectos</button>
+  <button data-tab="tasks">Tareas</button>
+  <button data-tab="evidence">Evidencias</button>
+  <button data-tab="backup">Copias de seguridad</button>
+</nav>
+
+<section id="home" class="view">
+  <div class="panel">
+    <h2>Centro de control</h2>
+    <p id="system">Jarvis Zero está funcionando en este navegador.</p>
+    <div class="stats">
+      <div class="stat"><strong id="nProjects">0</strong>
+        <small>Proyectos</small></div>
+      <div class="stat"><strong id="nTasks">0</strong>
+        <small>Tareas</small></div>
+      <div class="stat"><strong id="nDone">0</strong>
+        <small>Completadas</small></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Actividad reciente</h2>
+    <div id="recent"></div>
+  </div>
+</section>
+
+<section id="projects" class="view hidden">
+  <div class="panel">
+    <h2>Crear proyecto</h2>
+    <input id="projectName" placeholder="Nombre del proyecto">
+    <p><textarea id="projectDesc" placeholder="Descripción del objetivo"></textarea></p>
+    <button onclick="addProject()">Crear proyecto</button>
+  </div>
+  <div class="panel">
+    <h2>Mis proyectos</h2>
+    <div id="projectList"></div>
+  </div>
+</section>
+
+<section id="tasks" class="view hidden">
+  <div class="panel">
+    <h2>Nueva tarea</h2>
+    <input id="taskName" placeholder="¿Qué debe hacerse?">
+    <p><select id="taskProject"></select></p>
+    <button onclick="addTask()">Añadir tarea</button>
+  </div>
+  <div class="panel">
+    <h2>Lista de tareas</h2>
+    <div id="taskList"></div>
+  </div>
+</section>
+
+<section id="evidence" class="view hidden">
+  <div class="panel">
+    <h2>Registrar evidencia</h2>
+    <p class="muted">Registra pruebas realizadas y resultados observados.
+    Este registro no ejecuta ni verifica código automáticamente.</p>
+    <input id="evidenceTitle" placeholder="Nombre de la prueba">
+    <p><select id="evidenceResult">
+      <option value="PASSED">Superada</option>
+      <option value="FAILED">Fallida</option>
+      <option value="UNVERIFIED">Sin verificar</option>
+    </select></p>
+    <textarea id="evidenceNotes" placeholder="Qué se comprobó y cuál fue el resultado"></textarea>
+    <p><button onclick="addEvidence()">Guardar evidencia</button></p>
+  </div>
+  <div class="panel">
+    <h2>Historial de evidencias</h2>
+    <div id="evidenceList"></div>
+  </div>
+</section>
+
+<section id="backup" class="view hidden">
+  <div class="panel">
+    <h2>Copias de seguridad</h2>
+    <p>Descarga tus proyectos, tareas y evidencias en un archivo JSON.
+    Guarda ese archivo en Archivos o iCloud Drive.</p>
+    <button onclick="exportData()">Exportar copia JSON</button>
+    <hr>
+    <p>Restaurar una copia guardada anteriormente:</p>
+    <input type="file" id="importFile" accept=".json,application/json">
+    <p><button class="secondary" onclick="importData()">Restaurar copia</button></p>
+  </div>
+  <div class="panel">
+    <h2>Privacidad</h2>
+    <p class="muted">Los datos se guardan en el almacenamiento local
+    de este navegador. No se envían a un servidor ni a una API.</p>
+    <button class="danger" onclick="clearData()">Borrar todos los datos</button>
+  </div>
+</section>
+
+<script>
+const KEY = "jarvis-zero-v01";
+
+let data = load();
+
+function emptyData(){
+  return {projects:[],tasks:[],evidence:[]};
+}
+
+function load(){
+  try{
+    return {...emptyData(),...JSON.parse(
+      localStorage.getItem(KEY)||"{}"
+    )};
+  }catch(e){
+    return emptyData();
+  }
+}
+
+function save(){
+  localStorage.setItem(KEY,JSON.stringify(data));
+  render();
+}
+
+function id(){
+  return Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+}
+
+function safe(value){
+  return String(value).replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function addProject(){
+  const name=document.getElementById("projectName").value.trim();
+  const desc=document.getElementById("projectDesc").value.trim();
+  if(!name)return alert("Escribe un nombre.");
+  data.projects.push({id:id(),name,desc,created:new Date().toISOString()});
+  document.getElementById("projectName").value="";
+  document.getElementById("projectDesc").value="";
+  save();
+}
+
+function addTask(){
+  const title=document.getElementById("taskName").value.trim();
+  const project=document.getElementById("taskProject").value;
+  if(!title)return alert("Escribe una tarea.");
+  if(!project)return alert("Crea primero un proyecto.");
+  data.tasks.push({id:id(),title,project,status:"PENDING",
+    created:new Date().toISOString()});
+  document.getElementById("taskName").value="";
+  save();
+}
+
+function toggleTask(taskId){
+  const t=data.tasks.find(x=>x.id===taskId);
+  if(t)t.status=t.status==="DONE"?"PENDING":"DONE";
+  save();
+}
+
+function addEvidence(){
+  const title=document.getElementById("evidenceTitle").value.trim();
+  if(!title)return alert("Escribe el nombre de la prueba.");
+  data.evidence.push({
+    id:id(),
+    title,
+    result:document.getElementById("evidenceResult").value,
+    notes:document.getElementById("evidenceNotes").value.trim(),
+    created:new Date().toISOString()
+  });
+  document.getElementById("evidenceTitle").value="";
+  document.getElementById("evidenceNotes").value="";
+  save();
+}
+
+function render(){
+  document.getElementById("nProjects").textContent=data.projects.length;
+  document.getElementById("nTasks").textContent=data.tasks.length;
+  document.getElementById("nDone").textContent=
+    data.tasks.filter(t=>t.status==="DONE").length;
+
+  document.getElementById("projectList").innerHTML=
+    data.projects.map(p=>`
+      <div class="item"><strong>${safe(p.name)}</strong>
+      <p class="muted">${safe(p.desc)}</p>
+      <small>${new Date(p.created).toLocaleString()}</small></div>
+    `).join("")||"<p>No hay proyectos todavía.</p>";
+
+  document.getElementById("taskProject").innerHTML=
+    '<option value="">Seleccionar proyecto</option>'+
+    data.projects.map(p=>`<option value="${safe(p.id)}">${safe(p.name)}</option>`).join("");
+
+  document.getElementById("taskList").innerHTML=
+    data.tasks.map(t=>`
+      <div class="item">
+      <strong>${safe(t.title)}</strong>
+      <span class="tag">${t.status}</span>
+      <p><small>${safe(data.projects.find(p=>p.id===t.project)?.name||"Proyecto")}</small></p>
+      <button class="secondary" onclick="toggleTask('${safe(t.id)}')">
+      ${t.status==="DONE"?"Reabrir":"Completar"}</button>
+      </div>
+    `).join("")||"<p>No hay tareas todavía.</p>";
+
+  document.getElementById("evidenceList").innerHTML=
+    data.evidence.map(e=>`
+      <div class="item"><strong>${safe(e.title)}</strong>
+      <span class="tag">${safe(e.result)}</span>
+      <p>${safe(e.notes)}</p>
+      <small>${new Date(e.created).toLocaleString()}</small></div>
+    `).join("")||"<p>No hay evidencias registradas.</p>";
+
+  const all=[...data.tasks,...data.evidence].sort(
+    (a,b)=>b.created.localeCompare(a.created)
+  ).slice(0,5);
+  document.getElementById("recent").innerHTML=
+    all.map(x=>`<div class="item">${safe(x.title)}</div>`).join("")
+    ||"<p>Tu actividad aparecerá aquí.</p>";
+}
+
+document.querySelectorAll("nav button").forEach(button=>{
+  button.addEventListener("click",()=>{
+    document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));
+    document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+    document.getElementById(button.dataset.tab).classList.remove("hidden");
+    button.classList.add("active");
+  });
+});
+
+function exportData(){
+  const blob=new Blob([JSON.stringify(data,null,2)],
+    {type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download="jarvis-zero-backup.json";a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(){
+  const file=document.getElementById("importFile").files[0];
+  if(!file)return alert("Selecciona un archivo.");
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const imported=JSON.parse(reader.result);
+      if(!Array.isArray(imported.projects)||
+         !Array.isArray(imported.tasks)||
+         !Array.isArray(imported.evidence)){
+        throw new Error("Formato inválido");
+      }
+      if(!confirm("Esto reemplazará los datos actuales. ¿Continuar?"))return;
+      data=imported;
+      save();
+      alert("Copia restaurada.");
+    }catch(e){alert("No se pudo importar: "+e.message);}
+  };
+  reader.readAsText(file);
+}
+
+function clearData(){
+  if(!confirm("¿Borrar permanentemente los datos de este navegador?"))return;
+  data=emptyData();
+  save();
+}
+
+render();
+</script>
+</body>
+</html>
