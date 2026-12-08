@@ -109,7 +109,7 @@ label{display:block;margin-top:8px;color:#cbd5e1}
 <script>
 const STORAGE_KEY = "jarvis_zero_v02_data";
 
-let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"projects":[]}");
+let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"projects":[]}');
 
 function save(){
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
